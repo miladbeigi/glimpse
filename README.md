@@ -74,6 +74,12 @@ Glimpse can record your video calls and turn them into a transcript, all on this
   drag it wherever it's out of the way. `⌃⌥M` mutes your microphone system-wide (the call app still shows you
   unmuted, but hears silence); when no recording pill is on screen, a small draggable **Microphone muted** badge
   with an **Unmute** button keeps the mute from going unnoticed.
+- **Live transcript** while the call goes on: the captions button on the pill opens a panel above it with what's
+  been said so far, a couple of seconds behind, labelled as you or the call (the other person's name in a
+  one-on-one), with a button to copy it. Agents can follow along with `meeting_live_transcript`. It's rough (no
+  speaker separation on the call side) and the full transcript replaces it when the recording stops. It runs a
+  second, streaming speech model during the call (about 600 MB, downloaded the first time; an English-only one
+  when the language is set to English); turn it off with **Settings › Meetings › Live transcript while recording**.
 - **Knows when it's over**: after a quiet stretch it asks whether the meeting ended and stops by itself if you don't
   answer. A recording interrupted by a crash or quit is finished the next time Glimpse opens.
 - **Transcribes on-device** with Parakeet (speech to text) and a diarization model that separates speakers, both
@@ -96,7 +102,7 @@ Glimpse can record your video calls and turn them into a transcript, all on this
 </p>
 
 **Privacy.** Recording and transcription happen on your Mac: audio, transcripts, voice profiles and the calendar
-token stay in your home folder, and the only network traffic is the first-use download of the speech, speaker and
+token stay in your home folder, and the only network traffic is the first-use download of the speech (including the live transcript's), speaker and
 voice-activity models (from Hugging Face) and, if you sign in, Google Calendar. The microphone is captured while a
 recording is running, during the 15-second voice enrolment, and briefly for voice-activity detection once call
 traffic and a meeting window already indicate a call. You are responsible for telling the people you record, where
@@ -342,6 +348,7 @@ Other clients take the same command in their MCP config:
 | `recording_status` | Whether a recording is running, its id, elapsed time and limit |
 | `meeting_search` | Finds recorded meetings by words in the title, attendees or what was said (`query`, all words must appear, `"quoted phrases"` kept together), `attendee`, and `from`/`to` dates; returns each meeting's date, title, attendees, transcript path and the matching paragraphs by speaker |
 | `meeting_transcript` | The transcript of a recorded meeting, by `path` from `meeting_search`, or a `time` during it or part of its `title` (and `date`); with none, the day's recorded meetings |
+| `meeting_live_transcript` | What has been said so far in the meeting being recorded now, as `[mm:ss] Speaker: text`; pass the returned `next_since` as `since` to get only what's new |
 | `list_screenshots` | The user's recent screenshots (the stack), newest first: id, time, size, who made it, label, number of marks |
 | `get_screenshot` | One recent screenshot as the user marked it up, with its marks as data |
 | `show_image` | Puts an image (a file, or a recent screenshot) with the agent's marks into the user's stack, or opens it in the editor |
@@ -367,7 +374,8 @@ default) spread across the video so the agent can see what it recorded. If you'r
 `start_recording` fails rather than taking over.
 
 `meeting_search` and `meeting_transcript` read the transcripts Glimpse wrote (see [Meetings](#meetings)), including
-ones you moved into other folders inside `Meetings/`; they can't start or stop a meeting recording.
+ones you moved into other folders inside `Meetings/`; `meeting_live_transcript` reads the live transcript of the
+recording in progress. None of them can start or stop a meeting recording.
 
 `Glimpse mcp` does no capturing itself: it forwards calls to the Glimpse app (launching it if needed) over a
 socket only your user can open, so captures use Glimpse's Screen Recording permission, not your terminal's.

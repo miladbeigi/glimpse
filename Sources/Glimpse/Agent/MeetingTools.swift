@@ -1,7 +1,7 @@
 import Foundation
 import Meetings
 
-/// MCP tools over recorded meetings: search the transcripts, then read one.
+/// MCP tools over recorded meetings: search the transcripts, read one, or follow the one being recorded.
 enum MeetingTools {
     static var definitions: [[String: Any]] {
         [
@@ -42,6 +42,23 @@ enum MeetingTools {
                 ],
                 "annotations": ["readOnlyHint": true],
             ],
+            [
+                "name": "meeting_live_transcript",
+                "description": "Returns what has been said so far in the meeting Glimpse is recording now, as [mm:ss] Speaker: text "
+                    + "paragraphs, a few seconds behind the call. Text is labelled only as the user (their microphone) or the "
+                    + "call (the other attendee in a one-on-one, otherwise Others); it is rough, and a full transcript "
+                    + "replaces it when the recording ends (then use meeting_transcript). To follow along, pass the "
+                    + "next_since value from the previous result as since: earlier text is left out, and the last few "
+                    + "seconds before next_since (the paragraphs still in progress) come again, complete.",
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "since": ["type": "number", "description": "Seconds into the recording; only text from then on (default 0, all of it)."],
+                        "max_chars": ["type": "integer", "description": "Characters to return, the most recent kept (default 30000)."],
+                    ],
+                ],
+                "annotations": ["readOnlyHint": true],
+            ],
         ]
     }
 
@@ -53,8 +70,41 @@ enum MeetingTools {
             // Reading and searching every transcript can take a moment; keep it off the main thread.
             return await Task.detached(priority: .userInitiated) { search(args) }.value
         case "meeting_transcript": return transcript(args)
+        case "meeting_live_transcript": return liveTranscript(args)
         default: return nil
         }
+    }
+
+    @MainActor
+    private static func liveTranscript(_ args: [String: Any]) -> [String: Any] {
+        let since = max(0, (args["since"] as? NSNumber)?.doubleValue ?? 0)
+        let maxChars = max(1000, (args["max_chars"] as? NSNumber)?.intValue ?? 30_000)
+        guard let live = Meetings.liveTranscript(since: since) else {
+            return AgentTools.text("No meeting is being recorded. Recorded meetings: meeting_search and meeting_transcript.")
+        }
+        var header = "Live transcript of \"\(live.title)\", recording for \(clock(live.elapsed))"
+            + (live.isPaused ? " (paused)" : "") + (since > 0 ? ", from \(clock(since))" : "") + "."
+        switch live.status {
+        case .off:
+            return AgentTools.text("\"\(live.title)\" is being recorded, but live transcription is off (Glimpse Settings › Meetings). "
+                + "The transcript is made when the recording ends.")
+        case .loading:
+            header += " The speech model is loading (downloaded on first use); what's said meanwhile is transcribed once it's ready."
+        case .failed(let message):
+            header += " Live transcription stopped (\(message)); the full transcript is still made when the recording ends."
+        case .live:
+            for speaker in live.failedSpeakers { header += " Transcription of \(speaker)'s side stopped; the full transcript will have it." }
+        }
+        var body = Meetings.format(live.turns)
+        if body.isEmpty { body = since > 0 ? "(nothing new)" : "(nothing yet)" }
+        if body.count > maxChars { body = "… (earlier text left out; raise max_chars or pass since)\n\n" + String(body.suffix(maxChars)) }
+        let next = (live.settledUntil * 10).rounded(.down) / 10
+        return AgentTools.text([header, "", body, "", "next_since: \(String(format: "%.1f", next))"].joined(separator: "\n"))
+    }
+
+    private static func clock(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds))
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 
     private static let dayFormatter: DateFormatter = {

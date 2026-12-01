@@ -502,7 +502,7 @@ private struct AgentSettings: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Section {
-                Text("Tools: list_windows, list_displays, screenshot_screen, screenshot_window, screenshot_region, read_text, start_recording, stop_recording, recording_status, meeting_search and meeting_transcript. Screenshots are also saved as full-resolution files; meeting_search finds recorded meetings by text, attendee or date and meeting_transcript returns one. To show you things, agents draw: show_image puts an image with their marks in your stack, ask_user waits for you to draw an answer and send it, ask_user_to_choose asks you to pick one of a few images. list_screenshots and get_screenshot read your recent screenshots.")
+                Text("Tools: list_windows, list_displays, screenshot_screen, screenshot_window, screenshot_region, read_text, start_recording, stop_recording, recording_status, meeting_search, meeting_transcript and meeting_live_transcript. Screenshots are also saved as full-resolution files; meeting_search finds recorded meetings by text, attendee or date, meeting_transcript returns one and meeting_live_transcript what has been said so far in the meeting being recorded. To show you things, agents draw: show_image puts an image with their marks in your stack, ask_user waits for you to draw an answer and send it, ask_user_to_choose asks you to pick one of a few images. list_screenshots and get_screenshot read your recent screenshots.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

@@ -171,6 +171,23 @@ Opt-in (**Settings ▸ Meetings ▸ Record meetings**, off by default). Everythi
   indicator shows a level meter, elapsed time, pause/resume, mute and stop. `⌃⌥M` toggles a system-wide
   microphone mute at the CoreAudio level (restored on unmute, on quit, and after a crash). The menu bar
   Meetings submenu shows the state (Idle / Monitoring / Recording — Title / Ending / Paused).
+- **Live transcript** (on by default, Settings ▸ Meetings ▸ *Live transcript while recording*): each channel's
+  samples, as they join the recording timeline (gaps as silence, pauses left out), stream through their own
+  FluidAudio `StreamingUnifiedAsrManager` (2.08 s latency tier, int8): Parakeet Unified English when the language
+  is English, otherwise Nemotron Unified multilingual with that language's prompt (auto for auto-detect and
+  unsupported languages). Models load one after the other at the start of the recording (downloaded on first
+  use); audio waits meanwhile, up to 120 s per channel, older audio being skipped (the recognizer restarts after a
+  skip). Words are timed on the recording timeline and grouped per channel into utterances (0.8 s silence), which
+  are interleaved by start time into turns (same speaker merged unless 6 s apart). The mic channel is labelled
+  with the user's primary name ("You"), the call channel with the other attendee in a one-on-one, else "Others".
+  The pill's captions button opens a panel above it (copy, close); `meeting_live_transcript` returns turns from
+  `since` and `next_since`, the time before which nothing changes (slowest channel's heard audio minus 4 s,
+  pulled back to the start of any utterance it falls in). Five recognizer errors in a row stop that channel
+  (the other goes on; it no longer holds `next_since` back). Each recording is a new session in the store, so a
+  transcriber still winding down can't write into the next one. When the recording stops, audio is no longer
+  kept and, if the models are loaded, they're freed before the full transcription starts (a model still
+  loading is freed when it finishes); nothing of the live transcript is saved. Turns are rebuilt only while
+  the panel is open; the panel follows new text unless scrolled up.
 - **Ending**: when every end signal has been quiet for 10 s (configurable) a *Meeting may have ended* panel counts
   down 20 s and stops the recording if nobody answers; *Keep Recording* holds off end detection until activity
   resumes. Recordings in progress at a
@@ -199,7 +216,8 @@ Opt-in (**Settings ▸ Meetings ▸ Record meetings**, off by default). Everythi
   (`"phrases"` kept whole, case- and accent-insensitive) in title, attendees or text, an attendee substring and an
   inclusive date range, with up to N matching speaker paragraphs each. `meeting_transcript` returns a transcript by
   a path inside that folder (symlinks resolved), or by time or title on a date, or lists the day's recorded
-  meetings. Agents cannot start or stop meeting recordings.
+  meetings. `meeting_live_transcript` returns the live transcript of the recording in progress (see above).
+  Agents cannot start or stop meeting recordings.
 - **Privacy**: no audio, transcript or embedding leaves the machine; network use is limited to the first-use
   download of the speech, speaker and voice-activity models from Hugging Face (the last one can happen during
   detection, before any recording) and the Calendar API. The channel split made during transcription goes
@@ -234,7 +252,7 @@ Sources/Glimpse/
   Agent/ MCPBridge.swift             `Glimpse mcp`: stdio JSON-RPC, forwards tool calls to the app
          AgentServer.swift           Unix socket in Application Support, serves calls in the app
          AgentTools.swift            tool definitions + capture/OCR execution
-         MeetingTools.swift          meeting_search and meeting_transcript tools
+         MeetingTools.swift          meeting_search, meeting_transcript and meeting_live_transcript tools
          AgentSocket.swift           socket and line-framing helpers
   Editor/ Annotation.swift, EditorModel.swift, Renderer.swift, CanvasView.swift,
           EditorWindowController.swift, EditorToolbar.swift
@@ -247,15 +265,17 @@ Sources/Meetings/                    library target: meeting recording and trans
   Audio/                             mic + system audio capture to WAV, resampling, system-wide mic mute
   Transcription/                     pipeline, providers protocol/registry, speaker identification,
                                      voice profiles, markdown writer, history store (SQLite),
-                                     transcript search
+                                     transcript search, live transcript (streaming ASR)
   Providers/                         FluidAudio ASR, diarization and embedding providers (models cached)
-  UI/                                recording indicator, notification cards, end-of-meeting prompt
+  UI/                                recording indicator, live transcript panel, notification cards,
+                                     end-of-meeting prompt
   HistoryView.swift, VoiceEnrollment.swift, WindowManager.swift, GlobalHotKey.swift, Log.swift
 Sources/MeetingDetection/            library target, no UI: signal detectors (window, camera, WebRTC
                                      packet rate, voice activity), aggregator rules, meeting state
                                      machine, file naming
 Tests/GlimpseTests                   stitcher, renderer, key-combo, recording timeline/writer, MCP tests
-Tests/MeetingsTests                  crash recovery, record prompt, voice profiles, transcript search
+Tests/MeetingsTests                  crash recovery, record prompt, voice profiles, transcript search,
+                                     live transcript (GLIMPSE_LIVE_ASR=<language> runs the real model)
 Tests/MeetingDetectionTests          end detection, WebRTC logic, file naming
 scripts/                             build, install, signing setup, smoke test, icon
 ```

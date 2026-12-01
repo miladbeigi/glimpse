@@ -218,3 +218,49 @@ extension Meetings {
         .sorted { $0.start < $1.start }
     }
 }
+
+/// What has been said so far in the meeting being recorded, as the meeting_live_transcript tool returns it.
+public struct LiveTranscriptSnapshot: Sendable {
+    public enum Status: Sendable, Equatable {
+        /// Turned off in Settings.
+        case off
+        case loading
+        case live
+        case failed(String)
+    }
+
+    public var title: String
+    public var status: Status
+    /// Recorded time so far, pauses excluded.
+    public var elapsed: TimeInterval
+    public var isPaused: Bool
+    public var turns: [LiveTurn]
+    /// Speakers whose channel stopped transcribing while the other goes on.
+    public var failedSpeakers: [String]
+    /// Pass as `since` next time to get only what's new (the paragraph in progress comes again, complete).
+    public var settledUntil: TimeInterval
+}
+
+extension Meetings {
+    /// The live transcript of the meeting being recorded, from `since` seconds into it; nil when not recording.
+    public static func liveTranscript(since: TimeInterval = 0) -> LiveTranscriptSnapshot? {
+        guard isRecording else { return nil }
+        let state = AppState.shared
+        let store = LiveTranscriptStore.shared
+        let status: LiveTranscriptSnapshot.Status
+        switch store.state {
+        // Not started yet while the recording is still starting.
+        case .off: status = state.hasLiveTranscript ? .loading : .off
+        case .loading: status = .loading
+        case .live: status = .live
+        case .failed(let message): status = .failed(message)
+        }
+        return LiveTranscriptSnapshot(
+            title: state.currentMeeting?.title ?? "Meeting", status: status, elapsed: state.detector.activeElapsed,
+            isPaused: state.isPaused, turns: LiveTranscriptBuilder.turns(store.channels, since: since),
+            failedSpeakers: store.failedSpeakers, settledUntil: store.settledUntil)
+    }
+
+    /// `[mm:ss] Speaker: text` paragraphs.
+    public static func format(_ turns: [LiveTurn]) -> String { LiveTranscriptBuilder.format(turns) }
+}

@@ -158,11 +158,7 @@ actor ProviderTranscriptionPipeline {
         let localLabeled = local.segments.map { LabeledSegment(speaker: me, start: $0.start, end: $0.end, text: $0.text) }
 
         // Remote attendees = attendees minus the primary user's aliases.
-        var remoteAttendees = meeting.attendees.filter { !matchesAlias($0, aliases: config.primaryUserNames) }
-        if !meeting.attendees.isEmpty && remoteAttendees.count == meeting.attendees.count && remoteAttendees.count > 1 && config.primaryUserNames.isEmpty {
-            // Calendar puts "self" first; without configured aliases assume it is the user.
-            remoteAttendees.removeFirst()
-        }
+        let remoteAttendees = remoteAttendeeNames(meeting.attendees, primaryUserNames: config.primaryUserNames)
 
         var remoteLabeled: [LabeledSegment] = []
         var created: [String] = []

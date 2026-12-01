@@ -10,6 +10,8 @@ final class MeetingDetector {
     var onLevel: ((Float) -> Void)?
     /// Called off the main thread with 48 kHz mic samples.
     var onMicSamples: (([Float]) -> Void)?
+    /// Set before each recording: called on the capture queue with each channel's samples on the recording timeline.
+    var onTimelineSamples: ((CombinedAudioCapture.Channel, TimelineAudio) -> Void)?
 
     var isRecording: Bool { capture != nil }
     var recordingStartedAt: Date? { capture?.startedAt }
@@ -58,6 +60,7 @@ final class MeetingDetector {
         capture.onLevel = { [weak self] level in self?.onLevel?(level) }
         let micSink = onMicSamples
         capture.onMicSamples = { samples in micSink?(samples) }
+        capture.onTimelineSamples = onTimelineSamples
         self.capture = capture
         starting = capture
         defer { if starting === capture { starting = nil } }

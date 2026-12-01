@@ -35,6 +35,7 @@ final class AppState: ObservableObject {
     let mute = MicMuteController.shared
 
     private var detectionCardId: UUID?
+    private var liveTranscriber: LiveTranscriber?
     private var cancellables = Set<AnyCancellable>()
 
     static let retryAttemptsKey = "startupTranscriptionRetryAttempts"
@@ -268,6 +269,9 @@ final class AppState: ObservableObject {
             return
         }
         currentMeeting = meeting
+        let live = settings.data.liveTranscript ? LiveTranscriber(language: settings.data.language) : nil
+        liveTranscriber = live
+        detector.onTimelineSamples = live.map { live in { channel, audio in live.ingest(channel, audio) } }
         do {
             try await detector.startRecording(meeting: meeting)
         } catch is CancellationError {
@@ -278,6 +282,7 @@ final class AppState: ObservableObject {
             return
         } catch {
             currentMeeting = nil
+            if let live, liveTranscriber === live { liveTranscriber = nil }
             log("❌ Could not start recording: \(error.localizedDescription)")
             cards.show(.message(title: "Recording Failed", body: error.localizedDescription, isError: true))
             detection.resetToIdle()
@@ -286,6 +291,9 @@ final class AppState: ObservableObject {
         }
         detection.markMeetingActive()
         detection.setRecordingFeed(true)
+        if let live, liveTranscriber === live {
+            live.start(session: LiveTranscriptStore.shared.begin(title: meeting.title, speakers: liveSpeakers(for: meeting)))
+        }
 
         switch trigger {
         case .auto(let snapshot):
@@ -302,7 +310,9 @@ final class AppState: ObservableObject {
             isMuted: mute.isMuted,
             onMuteToggle: { [weak self] in self?.mute.toggle() },
             onPauseToggle: { [weak self] in self?.togglePause() },
+            onTranscriptToggle: live == nil ? nil : { LiveTranscriptPanel.shared.toggle() },
             onStop: { [weak self] in self?.stopRecording() })
+        LiveTranscriptPanel.shared.onVisibilityChange = { [weak self] shown in self?.indicator.setTranscriptShown(shown) }
         updateMuteBadge()
         updateStatus()
     }
@@ -311,6 +321,7 @@ final class AppState: ObservableObject {
     func stopRecording() {
         guard isRecording else { return }
         let meeting = currentMeeting ?? Meeting.adHoc(title: "Ad-hoc Meeting")
+        let live = endLiveTranscript()
         indicator.hide()
         updateMuteBadge()
         endPrompt.close()
@@ -326,6 +337,8 @@ final class AppState: ObservableObject {
 
         Task {
             let url = await detector.stopRecording()
+            // Free the live model before the full transcription loads its own (unless it's still loading).
+            await live?.stop()
             // The capture is only torn down here, so refresh the menu bar icon now.
             updateStatus()
             guard let url else {
@@ -339,6 +352,7 @@ final class AppState: ObservableObject {
     /// Cancel Recording: discard audio, no history record, suppress re-detection.
     func cancelRecording() {
         guard isRecording else { return }
+        let live = endLiveTranscript()
         indicator.hide()
         updateMuteBadge()
         endPrompt.close()
@@ -350,8 +364,32 @@ final class AppState: ObservableObject {
         isPaused = false
         Task {
             await detector.cancelRecording()
+            await live?.stop()
             updateStatus()
         }
+    }
+
+    // MARK: - Live transcript
+
+    /// This recording transcribes live (decided when it started).
+    var hasLiveTranscript: Bool { liveTranscriber != nil }
+
+    /// Labels for the live transcript's channels: the user's name for the microphone; the other attendee in a
+    /// one-on-one, otherwise "Others", for the call audio.
+    private func liveSpeakers(for meeting: Meeting) -> [String] {
+        let remote = remoteAttendeeNames(meeting.attendees, primaryUserNames: settings.data.primaryUserNames)
+        return [settings.data.primaryDisplayName, remote.count == 1 ? displayName(forAttendee: remote[0]) : "Others"]
+    }
+
+    /// Closes the live transcript and stops its transcriber at once; the caller awaits `stop()` on the returned
+    /// one to have its models freed.
+    private func endLiveTranscript() -> LiveTranscriber? {
+        LiveTranscriptPanel.shared.hide()
+        LiveTranscriptStore.shared.end()
+        liveTranscriber?.cancel()
+        detector.onTimelineSamples = nil
+        defer { liveTranscriber = nil }
+        return liveTranscriber
     }
 
     // MARK: - Mute

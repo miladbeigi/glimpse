@@ -12,6 +12,8 @@ enum DiarizationProviderChoice: String, Codable, CaseIterable, Identifiable {
 struct SettingsData: Codable, Equatable {
     var diarizationProvider: DiarizationProviderChoice = .fluidAudio
     var language: String = "auto"
+    /// Transcribe while recording, for the pill's live transcript panel and the meeting_live_transcript tool.
+    var liveTranscript: Bool = true
     var calendars: [String] = ["primary"]
     var calendarRefreshMinutes: Int = 60
     var calendarEarlyStartTolerance: Int = 2
@@ -34,6 +36,7 @@ struct SettingsData: Codable, Equatable {
         let d = SettingsData()
         diarizationProvider = (try? c.decode(DiarizationProviderChoice.self, forKey: .diarizationProvider)) ?? d.diarizationProvider
         language = (try? c.decode(String.self, forKey: .language)) ?? d.language
+        liveTranscript = (try? c.decode(Bool.self, forKey: .liveTranscript)) ?? d.liveTranscript
         calendars = (try? c.decode([String].self, forKey: .calendars)) ?? d.calendars
         calendarRefreshMinutes = (try? c.decode(Int.self, forKey: .calendarRefreshMinutes)) ?? d.calendarRefreshMinutes
         calendarEarlyStartTolerance = (try? c.decode(Int.self, forKey: .calendarEarlyStartTolerance)) ?? d.calendarEarlyStartTolerance

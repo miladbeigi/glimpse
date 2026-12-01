@@ -12,6 +12,9 @@ final class RecordingIndicatorModel: ObservableObject {
     var onMuteToggle: (() -> Void)?
     /// nil hides the pause button.
     var onPauseToggle: (() -> Void)?
+    /// nil hides the live transcript button.
+    var onTranscriptToggle: (() -> Void)?
+    @Published var transcriptShown = false
 
     func push(level: Float) {
         levels.removeFirst()
@@ -36,6 +39,10 @@ struct RecordingIndicatorView: View {
                 BarLevelMeter(level: model.isPaused ? 0 : model.levels.last ?? 0)
             }
             BarDivider()
+            if let toggle = model.onTranscriptToggle {
+                BarButton(symbol: model.transcriptShown ? "captions.bubble.fill" : "captions.bubble",
+                          help: model.transcriptShown ? "Hide Live Transcript" : "Show Live Transcript", action: toggle)
+            }
             if let toggle = model.onMuteToggle {
                 BarButton(symbol: model.isMuted ? "mic.slash.fill" : "mic.fill",
                           tint: model.isMuted ? UITheme.red : nil,
@@ -141,11 +148,14 @@ final class RecordingIndicator: NSObject, NSWindowDelegate {
     /// - Parameters:
     ///   - synthetic: animate a fake waveform (dev instance)
     ///   - onPauseToggle: the pause/resume button's action (nil hides the button)
+    ///   - onTranscriptToggle: the live transcript button's action (nil hides the button)
     ///   - onStop: the stop button's action for this recording
     func show(startedAt: Date, synthetic: Bool = false, isMuted: Bool = false, onMuteToggle: (() -> Void)? = nil,
-              onPauseToggle: (() -> Void)? = nil, onStop: @escaping () -> Void) {
+              onPauseToggle: (() -> Void)? = nil, onTranscriptToggle: (() -> Void)? = nil, onStop: @escaping () -> Void) {
         hide()
         model.onStop = onStop
+        model.onTranscriptToggle = onTranscriptToggle
+        model.transcriptShown = false
         model.onMuteToggle = onMuteToggle
         model.isMuted = isMuted
         model.onPauseToggle = onPauseToggle
@@ -189,6 +199,10 @@ final class RecordingIndicator: NSObject, NSWindowDelegate {
 
     func setMuted(_ muted: Bool) {
         model.isMuted = muted
+    }
+
+    func setTranscriptShown(_ shown: Bool) {
+        model.transcriptShown = shown
     }
 
     /// Pill frame on screen.

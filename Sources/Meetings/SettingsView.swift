@@ -81,7 +81,7 @@ private struct MeetingsSettingsForm: View {
                 footnote("Titles and attendees come from your calendar. Sign-in needs an OAuth client (Desktop app) saved as \(Paths.display(Paths.calendarCredentials)).")
             }
 
-            Section("Transcription") {
+            Section {
                 Picker("Language", selection: $settings.data.language) {
                     ForEach(SettingsData.languages, id: \.self) { code in
                         Text(code == "auto" ? "Auto-detect" : Locale.current.localizedString(forLanguageCode: code).map { "\($0) (\(code))" } ?? code).tag(code)
@@ -91,6 +91,11 @@ private struct MeetingsSettingsForm: View {
                     ForEach(DiarizationProviderChoice.allCases) { Text($0 == .fluidAudio ? "On" : "Off").tag($0) }
                 }
                 .pickerStyle(.segmented)
+                Toggle("Live transcript while recording", isOn: $settings.data.liveTranscript)
+            } header: {
+                Text("Transcription")
+            } footer: {
+                footnote("The live transcript shows above the recording pill and to agents (meeting_live_transcript). It runs a second speech model during the call (about 600 MB, downloaded the first time; with English chosen it uses an English-only model) and labels text only as you or the call. The full transcript is still made when the recording ends.")
             }
 
             Section {

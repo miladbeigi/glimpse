@@ -40,6 +40,9 @@ final class CombinedAudioCapture: @unchecked Sendable {
 
     /// Canonical mic samples as they arrive (feeds VAD during a recording).
     var onMicSamples: (([Float]) -> Void)?
+    /// Each channel's samples as they join the recording's timeline (gaps as silence, pauses left out), on the
+    /// capture queue: what the WAV will hold, as it is written. Feeds the live transcript.
+    var onTimelineSamples: ((Channel, TimelineAudio) -> Void)?
 
     var onLevel: ((Float) -> Void)? {
         get { mic.onLevel }
@@ -119,6 +122,7 @@ final class CombinedAudioCapture: @unchecked Sendable {
             if target > spool.frames + gapToleranceFrames {
                 let gap = Int(target - spool.frames)
                 spool.append([Int16](repeating: 0, count: gap))
+                onTimelineSamples?(channel, .silence(gap))
             } else if target < 0 {
                 // Chunk started before the recording origin: drop the leading part.
                 let drop = min(samples.count, Int(-target))
@@ -126,6 +130,7 @@ final class CombinedAudioCapture: @unchecked Sendable {
             }
             spool.append(samples.map(floatToInt16))
             spool.chunkCount += 1
+            if !samples.isEmpty { onTimelineSamples?(channel, .samples(samples)) }
         }
     }
 

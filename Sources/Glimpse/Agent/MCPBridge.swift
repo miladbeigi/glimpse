@@ -11,7 +11,8 @@ enum MCPBridge {
         screenshot_screen and screenshot_region for displays and areas; read_text to get text via OCR instead of an image. \
         Every screenshot is also saved as a full-resolution file whose path is in the result. \
         meeting_search finds recorded meetings by words said, title, attendee or date; meeting_transcript returns one \
-        speaker-labelled transcript, by the path from meeting_search or by time or title. \
+        speaker-labelled transcript, by the path from meeting_search or by time or title; meeting_live_transcript \
+        returns what has been said so far in the meeting being recorded now. \
         To show the user something on screen, draw on it: show_image puts an image with your marks (arrows, boxes, \
         numbers, notes, in your own colour) in their screenshots stack; ask_user opens it with your question and waits \
         for them to draw their answer and send it back; ask_user_to_choose offers a few images and returns the one they pick. \
