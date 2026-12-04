@@ -83,7 +83,10 @@ Glimpse can record your video calls and turn them into a transcript, all on this
 - **Knows when it's over**: after a quiet stretch it asks whether the meeting ended and stops by itself if you don't
   answer. A recording interrupted by a crash or quit is finished the next time Glimpse opens.
 - **Transcribes on-device** with Parakeet (speech to text) and a diarization model that separates speakers, both
-  from [FluidAudio](https://github.com/FluidInference/FluidAudio) and downloaded on first use. Add your name so
+  from [FluidAudio](https://github.com/FluidInference/FluidAudio) and downloaded on first use. Parakeet knows 25
+  European languages; for any other (Persian, Arabic, Chinese, …) **Settings › Transcription › Speech model** on
+  Automatic switches to Whisper large-v3 turbo ([WhisperKit](https://github.com/argmaxinc/WhisperKit), about 630 MB,
+  also on-device), which keeps both languages in a call that mixes them. Add your name so
   your side is labelled with it; a 15-second voice sample lets Glimpse recognise your voice when the channels
   aren't separated, and in a one-on-one the other person's voice can be learned from the transcript so later
   meetings name them too.

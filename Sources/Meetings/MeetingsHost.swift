@@ -42,7 +42,11 @@ public enum Meetings {
             initialized = true
             MicMuteController.shared.restoreLeftoverMute()
             let registry = ProviderRegistry.shared
-            registry.register(FluidAudioTranscriptionProvider() as TranscriptionProvider)
+            let parakeet = FluidAudioTranscriptionProvider(), whisper = WhisperTranscriptionProvider()
+            registry.register(parakeet as TranscriptionProvider)
+            registry.register(whisper as TranscriptionProvider)
+            registry.register(AutomaticTranscriptionProvider(parakeet: parakeet, whisper: whisper) as TranscriptionProvider)
+            registry.activeTranscriptionId = AppSettings.shared.data.transcriptionProviderId
             registry.register(FluidAudioDiarizationProvider() as DiarizationProvider)
             registry.register(FluidAudioEmbeddingProvider() as SpeakerEmbeddingProvider)
             registry.activeDiarizationId = AppSettings.shared.data.diarizationProvider == .disabled ? nil : "fluidaudio-diarization"

@@ -7,6 +7,8 @@ let package = Package(
     dependencies: [
         // Pinned: 0.13.7+ changed AsrManager.transcribe(_:source:) to take an inout decoder state.
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.5"),
+        // Whisper for languages Parakeet doesn't know (Persian, Arabic, Chinese, …).
+        .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1"),
     ],
     targets: [
         // Meeting detection signals (camera, WebRTC traffic, meeting windows, voice activity).
@@ -18,7 +20,11 @@ let package = Package(
         // Meeting recording and transcription.
         .target(
             name: "Meetings",
-            dependencies: ["MeetingDetection", .product(name: "FluidAudio", package: "FluidAudio")],
+            dependencies: [
+                "MeetingDetection",
+                .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "WhisperKit", package: "WhisperKit"),
+            ],
             path: "Sources/Meetings",
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
@@ -37,7 +43,7 @@ let package = Package(
         ),
         .testTarget(
             name: "MeetingsTests",
-            dependencies: ["Meetings"],
+            dependencies: ["Meetings", .product(name: "WhisperKit", package: "WhisperKit")],
             path: "Tests/MeetingsTests"
         ),
         .testTarget(

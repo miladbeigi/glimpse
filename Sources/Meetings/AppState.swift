@@ -102,6 +102,7 @@ final class AppState: ObservableObject {
     private func applySettings(_ data: SettingsData) {
         detection.apply(config: data.detectionConfig)
         ProviderRegistry.shared.activeDiarizationId = data.diarizationProvider == .disabled ? nil : "fluidaudio-diarization"
+        ProviderRegistry.shared.activeTranscriptionId = data.transcriptionProviderId
         if !MeetingsHost.isUITestMode, lastAppliedRefresh != nil, lastAppliedRefresh != data.calendarRefreshMinutes {
             calendar.startPolling(intervalMinutes: data.calendarRefreshMinutes)
         }

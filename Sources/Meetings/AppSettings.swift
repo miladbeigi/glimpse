@@ -12,6 +12,8 @@ enum DiarizationProviderChoice: String, Codable, CaseIterable, Identifiable {
 struct SettingsData: Codable, Equatable {
     var diarizationProvider: DiarizationProviderChoice = .fluidAudio
     var language: String = "auto"
+    /// Parakeet (fast, 25 European languages), Whisper (~100 languages) or Automatic (by language).
+    var speechModel: SpeechModelChoice = .automatic
     /// Transcribe while recording, for the pill's live transcript panel and the meeting_live_transcript tool.
     var liveTranscript: Bool = true
     var calendars: [String] = ["primary"]
@@ -26,7 +28,7 @@ struct SettingsData: Codable, Equatable {
     var signalPollInterval: Double = 2
     var vadSensitivity: Double = 0.5
 
-    static let languages = ["auto", "en", "es", "fr", "de", "it", "pt", "ja", "ko", "zh", "ru", "ar", "hi", "nl", "pl", "tr"]
+    static let languages = ["auto", "en", "fa", "es", "fr", "de", "it", "pt", "ja", "ko", "zh", "ru", "uk", "ar", "he", "hi", "ur", "nl", "pl", "sv", "tr"]
 
     init() {}
 
@@ -36,6 +38,7 @@ struct SettingsData: Codable, Equatable {
         let d = SettingsData()
         diarizationProvider = (try? c.decode(DiarizationProviderChoice.self, forKey: .diarizationProvider)) ?? d.diarizationProvider
         language = (try? c.decode(String.self, forKey: .language)) ?? d.language
+        speechModel = (try? c.decode(SpeechModelChoice.self, forKey: .speechModel)) ?? d.speechModel
         liveTranscript = (try? c.decode(Bool.self, forKey: .liveTranscript)) ?? d.liveTranscript
         calendars = (try? c.decode([String].self, forKey: .calendars)) ?? d.calendars
         calendarRefreshMinutes = (try? c.decode(Int.self, forKey: .calendarRefreshMinutes)) ?? d.calendarRefreshMinutes
@@ -63,6 +66,15 @@ struct SettingsData: Codable, Equatable {
     var outputURL: URL { DataFolder.meetings }
 
     /// First configured name labels the local channel; "You" when none.
+    /// The registry id of the transcription provider this setting picks.
+    var transcriptionProviderId: String {
+        switch speechModel {
+        case .automatic: return "automatic"
+        case .parakeet: return "fluidaudio-parakeet"
+        case .whisper: return "whisperkit"
+        }
+    }
+
     var primaryDisplayName: String {
         primaryUserNames.first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? "You"
     }

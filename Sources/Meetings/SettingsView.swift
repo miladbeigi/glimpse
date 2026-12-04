@@ -87,6 +87,9 @@ private struct MeetingsSettingsForm: View {
                         Text(code == "auto" ? "Auto-detect" : Locale.current.localizedString(forLanguageCode: code).map { "\($0) (\(code))" } ?? code).tag(code)
                     }
                 }
+                Picker("Speech model", selection: $settings.data.speechModel) {
+                    ForEach(SpeechModelChoice.allCases) { Text($0.label).tag($0) }
+                }
                 Picker("Speaker separation", selection: $settings.data.diarizationProvider) {
                     ForEach(DiarizationProviderChoice.allCases) { Text($0 == .fluidAudio ? "On" : "Off").tag($0) }
                 }
@@ -95,7 +98,7 @@ private struct MeetingsSettingsForm: View {
             } header: {
                 Text("Transcription")
             } footer: {
-                footnote("The live transcript shows above the recording pill and to agents (meeting_live_transcript). It runs a second speech model during the call (about 600 MB, downloaded the first time; with English chosen it uses an English-only model) and labels text only as you or the call. The full transcript is still made when the recording ends.")
+                footnote("Speech model: Parakeet is fast and knows 25 European languages. Whisper knows about 100 (Persian, Arabic, Chinese, Japanese…) but takes a few minutes per meeting and downloads about 630 MB the first time. Automatic uses Parakeet when it can and Whisper when the meeting is in another language; with Auto-detect it listens to a few stretches of the recording first.\n\nThe live transcript shows above the recording pill and to agents (meeting_live_transcript). It runs a second speech model during the call (about 600 MB, downloaded the first time; with English chosen it uses an English-only model) and labels text only as you or the call. The full transcript is still made when the recording ends.")
             }
 
             Section {
