@@ -476,6 +476,7 @@ final class RecordingController: ObservableObject {
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
             // Leave Esc to Settings or an editor if one of them is in front.
             guard event.keyCode == 53, let self, self.phase == .ready,
+                  !(NSApp.keyWindow?.windowController is EditorWindowController),
                   NSApp.keyWindow == nil || NSApp.keyWindow is NSPanel else { return event }
             self.discard()
             return nil
