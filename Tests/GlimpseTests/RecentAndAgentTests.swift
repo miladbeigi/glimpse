@@ -359,6 +359,22 @@ final class ClaudePluginTests: XCTestCase {
                        ClaudePlugin.requestLine(paths: ["/tmp/a.png"]))
     }
 
+    /// The new-session link carries the whole prompt in `q`, with nothing the app's form decoding would change.
+    func testNewSessionLinkCarriesThePrompt() throws {
+        let prompt = ClaudePlugin.requestLine(paths: ["/tmp/a b.png"], message: "1 + 1 = 2 & more? 100%")
+        let url = try XCTUnwrap(NewSession.url(prompt: prompt))
+        XCTAssertEqual(url.scheme, "claude")
+        XCTAssertEqual(url.host, "code")
+        XCTAssertEqual(url.path, "/new")
+        let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery)
+        XCTAssertFalse(query.contains("+"))
+        let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(items.first { $0.name == "q" }?.value, prompt)
+        let long = try XCTUnwrap(NewSession.url(prompt: String(repeating: "é", count: 20_000)))
+        XCTAssertEqual(URLComponents(url: long, resolvingAgainstBaseURL: false)?.queryItems?.first?.value?.count,
+                       NewSession.promptLimit)
+    }
+
     func testManifestsAreValidJSON() throws {
         for (path, text) in ClaudePlugin.files where path.hasSuffix(".json") {
             XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(text.utf8)), path)

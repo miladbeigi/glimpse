@@ -152,6 +152,11 @@ running, it goes straight there, in a terminal, an editor or the Claude app. Wit
 send there, or pick another (the next ones answer to `2` to `9`). Closing the menu sends nothing and leaves the
 editor or stack open.
 
+With the Claude app installed, Send can also start a **new session** with the screenshot: it's the last entry of the
+menu (`N`), a **New Session** button (`⌘N`) in the message box, and where Send goes when no session is running. The
+Claude app opens a new Claude Code session with the screenshot and your message as its first prompt, for you to
+pick the folder and start it.
+
 ![Sending a marked-up chart: the Send menu lists three agent sessions with their folders and apps](docs/send.png)
 
 Send needs Glimpse's Claude Code plugin: **Settings › Agents › Claude Code plugin › Install** (it runs
