@@ -12,6 +12,9 @@ import Darwin
 ///   Accessibility, and a request sent mid-turn waits for the turn to end;
 /// - any other `claude` or `codex` in a terminal gets the image's path pasted into its prompt (both attach a pasted
 ///   image path as the image).
+///
+/// With the Claude app installed, Send can also start a new session with the screenshots instead: the session menu
+/// ends with it, the message box has a button for it, and with no session running it is where Send goes.
 @MainActor
 enum AgentHandoff {
     struct Session: Equatable {
@@ -47,7 +50,12 @@ enum AgentHandoff {
         let previous = restoreFront
             ? NSWorkspace.shared.frontmostApplication.flatMap { $0 == NSRunningApplication.current ? nil : $0 } : nil
         let sessions = orderedSessions()
+        let canStartNew = NewSession.isAvailable
         guard let first = sessions.first else {
+            if canStartNew {
+                compose(captures, to: .newSession, previousApp: previous, close: close, then: then)
+                return
+            }
             close?()
             copy(captures)
             HUD.show("No Claude Code or Codex session found. Copied instead", symbol: "doc.on.doc.fill", duration: 2.4)
@@ -55,26 +63,60 @@ enum AgentHandoff {
             return
         }
         guard sessions.count > 1 else {
-            compose(captures, to: first, previousApp: previous, close: close, then: then)
+            compose(captures, to: .session(first), previousApp: previous, close: close, then: then)
             return
         }
-        choose(among: sessions, previousApp: previous) { chosen in
+        choose(among: sessions, offerNew: canStartNew, previousApp: previous) { chosen in
             guard let chosen else { return }
             compose(captures, to: chosen, previousApp: previous, close: close, then: then)
         }
     }
 
+    /// Where a Send goes: a running session, or a new one in the Claude app.
+    enum Destination: Equatable {
+        case session(Session)
+        case newSession
+    }
+
     /// Asks for an optional message to go with the screenshots, then sends. Cancelling sends nothing and runs neither
-    /// `close` nor `then`, like closing the session menu.
-    private static func compose(_ captures: [Capture], to session: Session, previousApp: NSRunningApplication?,
+    /// `close` nor `then`, like closing the session menu. The box for a running session also offers a new one.
+    private static func compose(_ captures: [Capture], to destination: Destination, previousApp: NSRunningApplication?,
                                 close: (() -> Void)?, then: (() -> Void)?) {
-        let label = label(for: session)
-        SendComposer.ask(title: label.title, detail: label.detail, images: captures.map(\.image),
-                         previousApp: previousApp) { message in
-            guard let message else { return }
-            close?()
-            deliver(captures, message: message.isEmpty ? nil : message, to: session, then: then)
+        let label: (title: String, detail: String)
+        var offerNew = false
+        switch destination {
+        case .session(let session):
+            label = Self.label(for: session)
+            offerNew = NewSession.isAvailable
+        case .newSession:
+            label = (NewSession.title, NewSession.detail)
         }
+        SendComposer.ask(title: label.title, detail: label.detail, images: captures.map(\.image),
+                         offersNewSession: offerNew, previousApp: previousApp) { reply in
+            guard let reply else { return }
+            close?()
+            let message = reply.message.isEmpty ? nil : reply.message
+            if case .session(let session) = destination, !reply.newSession {
+                deliver(captures, message: message, to: session, then: then)
+            } else {
+                startSession(with: captures, message: message, then: then)
+            }
+        }
+    }
+
+    /// Opens a new session in the Claude app with the screenshots and the message as its first prompt.
+    private static func startSession(with captures: [Capture], message: String?, then: (() -> Void)?) {
+        do {
+            let paths = try captures.map { try writeForSending($0).path }
+            guard let url = NewSession.url(prompt: ClaudePlugin.requestLine(paths: paths, message: message)),
+                  NSWorkspace.shared.open(url) else {
+                throw NSError(domain: "Glimpse", code: 2, userInfo: [NSLocalizedDescriptionKey: "the Claude app didn't open"])
+            }
+            HUD.show("Opened in a new Claude session. Press ↩ there to start it", symbol: "paperplane.fill", duration: 2.6)
+        } catch {
+            HUD.show("Couldn't start a session: \(error.localizedDescription)", symbol: "exclamationmark.triangle")
+        }
+        then?()
     }
 
     private static func copy(_ captures: [Capture]) {
@@ -121,24 +163,24 @@ enum AgentHandoff {
         let sessions = cachedSessions()
         if sessions.count > 1 { return "Send to…" }
         if let session = sessions.first { return "Send to \(session.kind.rawValue)" }
-        return "Send"
+        return NewSession.isAvailable ? "Send to New Session" : "Send"
     }
 
     // MARK: Choosing
 
-    /// Pops up a menu of the sessions at the mouse, the first one under the pointer. `done` gets nil when it's closed
-    /// without a choice.
-    private static func choose(among sessions: [Session], previousApp previous: NSRunningApplication?,
-                               done: @escaping @MainActor (Session?) -> Void) {
+    /// Pops up a menu of the sessions at the mouse, the first one under the pointer, with a new session last when
+    /// `offerNew`. `done` gets nil when it's closed without a choice.
+    private static func choose(among sessions: [Session], offerNew: Bool, previousApp previous: NSRunningApplication?,
+                               done: @escaping @MainActor (Destination?) -> Void) {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(.sectionHeader(title: "Send to"))
-        var chosen: Session?
+        var chosen: Destination?
         for (index, session) in sessions.enumerated() {
             let label = label(for: session)
             // ↩ picks the first (the pointer may not be on it); the others take their place in the list, 2 to 9.
             let key = index == 0 ? "\r" : index < 9 ? "\(index + 1)" : ""
-            let item = ClosureMenuItem(title: label.title, keyEquivalent: key) { chosen = session }
+            let item = ClosureMenuItem(title: label.title, keyEquivalent: key) { chosen = .session(session) }
             item.keyEquivalentModifierMask = []
             if #available(macOS 14.4, *) {
                 item.subtitle = label.detail
@@ -150,6 +192,14 @@ enum AgentHandoff {
                 small.size = NSSize(width: 18, height: 18)
                 return small
             }
+            menu.addItem(item)
+        }
+        if offerNew {
+            menu.addItem(.separator())
+            let item = ClosureMenuItem(title: "New Session", keyEquivalent: "n") { chosen = .newSession }
+            item.keyEquivalentModifierMask = []
+            if #available(macOS 14.4, *) { item.subtitle = NewSession.detail }
+            item.image = NSImage(systemSymbolName: "plus.bubble", accessibilityDescription: nil)
             menu.addItem(item)
         }
         // The menu needs Glimpse active to get the keyboard. From Glimpse's own windows (the stack is a panel that
@@ -365,6 +415,26 @@ enum AgentHandoff {
             current = parent
         }
         return nil
+    }
+}
+
+/// A new session in the Claude app, opened through its `claude://code/new` link with the first prompt filled in.
+enum NewSession {
+    static let bundleID = "com.anthropic.claudefordesktop"
+    static let title = "a new session"
+    static let detail = "Claude app · opens with your screenshots, ready to start"
+    /// The app cuts a longer prompt short.
+    static let promptLimit = 14_000
+
+    @MainActor static var isAvailable: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
+    /// Everything but letters and digits is percent-encoded: the app reads the query as a form, where a bare `+` is a space.
+    static func url(prompt: String) -> URL? {
+        let text = String(prompt.prefix(promptLimit))
+        guard let q = text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return URL(string: "claude://code/new?q=\(q)&source=glimpse")
     }
 }
 

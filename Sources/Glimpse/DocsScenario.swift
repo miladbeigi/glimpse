@@ -83,11 +83,12 @@ enum DocsScenario {
             ("A much longer session title that will not fit on one line of the box", "Claude Code · ~/code/a/very/deep/folder/somewhere · Ghostty · busy", 3),
         ]
         for (i, (title, detail, count)) in cases.enumerated() {
+            // The first one also offers a new session, to check the row of buttons with and without it.
             SendComposer.ask(title: title, detail: detail, images: Array(repeating: sample, count: count),
-                             previousApp: nil) { _ in }
+                             offersNewSession: i == 0, previousApp: nil) { _ in }
             await sleep(Double(ProcessInfo.processInfo.environment["GLIMPSE_DOCS_HOLD"] ?? "") ?? 0.8)
             // Not necessarily key: launched from a shell, Glimpse may not get to be the active app.
-            let p = NSApp.windows.first { $0.isVisible && $0.level == .floating && $0.contentView is NSVisualEffectView }
+            let p = NSApp.windows.first { $0.isVisible && $0.level.rawValue == NSWindow.Level.statusBar.rawValue + 1 && $0.contentView is NSVisualEffectView }
             do {
                 if let p {
                     let (img, _) = try await ScreenCapture.captureWindow(CGWindowID(p.windowNumber))

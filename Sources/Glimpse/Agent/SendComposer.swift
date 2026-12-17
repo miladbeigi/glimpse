@@ -3,12 +3,19 @@ import SwiftUI
 
 /// The box Send opens once it knows the session: it names the session, shows what goes, and takes an optional message
 /// to send with the screenshots. ↩ sends (with or without a message), ⌥↩ starts a new line, Esc or clicking away
-/// cancels.
+/// cancels. For a running session it can also offer a new one instead (⌘N).
 @MainActor
 enum SendComposer {
+    struct Reply: Equatable {
+        /// What was typed, trimmed (empty when nothing was).
+        var message: String
+        /// Send to a new session instead of the one the box names.
+        var newSession = false
+    }
+
     private static var panel: ComposerPanel?
     /// The open box's `done`, so a second Send (or clicking away) settles the first one as cancelled.
-    private static var pending: (@MainActor (String?) -> Void)?
+    private static var pending: (@MainActor (Reply?) -> Void)?
     /// Puts the keyboard back where it was before the box took it, for a cancel.
     private static var restore: (@MainActor () -> Void)?
 
@@ -27,10 +34,11 @@ enum SendComposer {
         closeObservers.append(body)
     }
 
-    /// Opens the box at the mouse. `done` gets the message (empty when none was typed), or nil when it was cancelled.
+    /// Opens the box at the mouse. `done` gets the reply (its message empty when none was typed), or nil when it was
+    /// cancelled. `offersNewSession` adds the New Session button.
     /// `previousApp`: on cancel, give the front back to it (Send came from a glimpse:// link, not a Glimpse window).
-    static func ask(title: String, detail: String, images: [CGImage], previousApp: NSRunningApplication?,
-                    done: @escaping @MainActor (String?) -> Void) {
+    static func ask(title: String, detail: String, images: [CGImage], offersNewSession: Bool = false,
+                    previousApp: NSRunningApplication?, done: @escaping @MainActor (Reply?) -> Void) {
         finish(nil, refocus: false)
         let previousKey = NSApp.keyWindow
         pending = done
@@ -42,8 +50,9 @@ enum SendComposer {
             }
         }
 
-        let view = SendComposerView(title: title, detail: detail, images: images,
-                                    send: { finish($0, refocus: true) }, cancel: { finish(nil, refocus: true) })
+        let view = SendComposerView(title: title, detail: detail, images: images, offersNewSession: offersNewSession,
+                                    send: { finish(Reply(message: $0, newSession: $1), refocus: true) },
+                                    cancel: { finish(nil, refocus: true) })
         let host = NSHostingView(rootView: view)
         let size = host.fittingSize
         let p = ComposerPanel(contentRect: NSRect(origin: .zero, size: size),
@@ -100,9 +109,9 @@ enum SendComposer {
         p.makeKey()
     }
 
-    /// Closes the box and reports `message` (nil: cancelled). `refocus`: on cancel, put the keyboard back where it was;
+    /// Closes the box and reports `reply` (nil: cancelled). `refocus`: on cancel, put the keyboard back where it was;
     /// not when the box lost it to another window or app, which should keep it.
-    private static func finish(_ message: String?, refocus: Bool) {
+    private static func finish(_ reply: Reply?, refocus: Bool) {
         guard let p = panel, let done = pending else { return }
         let restore = restore
         panel = nil
@@ -112,8 +121,8 @@ enum SendComposer {
         observers.forEach { center, observer in center.removeObserver(observer) }
         observers = []
         p.orderOut(nil)
-        if message == nil, refocus { restore?() }
-        done(message?.trimmingCharacters(in: .whitespacesAndNewlines))
+        if reply == nil, refocus { restore?() }
+        done(reply.map { Reply(message: $0.message.trimmingCharacters(in: .whitespacesAndNewlines), newSession: $0.newSession) })
         let observers = closeObservers
         closeObservers = []
         observers.forEach { $0() }
@@ -154,7 +163,9 @@ private struct SendComposerView: View {
     let title: String
     let detail: String
     let images: [CGImage]
-    let send: (String) -> Void
+    let offersNewSession: Bool
+    /// The message, and whether it goes to a new session instead.
+    let send: (String, Bool) -> Void
     let cancel: () -> Void
 
     @State private var message = ""
@@ -183,7 +194,7 @@ private struct SendComposerView: View {
                 .font(.system(size: 13))
                 .lineLimit(3...8)
                 .focused($focused)
-                .onSubmit { send(message) }
+                .onSubmit { send(message, false) }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: .textBackgroundColor).opacity(0.7)))
@@ -195,7 +206,12 @@ private struct SendComposerView: View {
                 Spacer()
                 Button("Cancel", action: cancel)
                     .keyboardShortcut(.cancelAction)
-                Button("Send") { send(message) }
+                if offersNewSession {
+                    Button("New Session") { send(message, true) }
+                        .keyboardShortcut("n", modifiers: .command)
+                        .help("Start a new session in the Claude app with this instead (⌘N)")
+                }
+                Button("Send") { send(message, false) }
                 .keyboardShortcut(.defaultAction)
             }
         }
