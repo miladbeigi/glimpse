@@ -103,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Dock icon + menu bar only while an editor or Settings is open.
     static func refreshActivationPolicy() {
-        let needsRegular = !EditorWindowController.openEditors.isEmpty || SettingsWindowController.isVisible
+        let needsRegular = EditorWindowController.openEditors.contains { !($0.window is NSPanel) } || SettingsWindowController.isVisible
             || PermissionsWindowController.isVisible
         let desired: NSApplication.ActivationPolicy = needsRegular ? .regular : .accessory
         if NSApp.activationPolicy() != desired {

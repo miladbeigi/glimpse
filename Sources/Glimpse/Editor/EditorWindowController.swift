@@ -20,20 +20,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSMenu
     static func open(capture: Capture, context: EditorContext = EditorContext()) {
         if let existing = openEditors.first(where: { $0.capture.id == capture.id }) {
             if let prompt = context.agentPrompt { existing.model.agentPrompt = prompt }
-            existing.showWindow(nil)
-            existing.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            existing.present()
             return
         }
         let controller = EditorWindowController(capture: capture, context: context)
         openEditors.append(controller)
-        AppDelegate.refreshActivationPolicy()
-        controller.showWindow(nil)
-        controller.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        controller.present()
         controller.window?.makeFirstResponder(controller.canvas)
         controller.window?.layoutIfNeeded()
         controller.fitToWindow()
+    }
+
+    private func present() {
+        if let panel = window as? NSPanel {
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        } else {
+            AppDelegate.refreshActivationPolicy()
+            showWindow(nil)
+            window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     static func openImageFile() {
@@ -75,9 +82,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSMenu
         let fit = min(1, (vf.width * 0.85 - 40) / img.width, (vf.height * 0.85 - chromeHeight - 40) / img.height)
         let contentSize = NSSize(width: min(max(1000, img.width * fit + 40), vf.width * 0.95),
                                  height: min(max(520, img.height * fit + chromeHeight + 40), vf.height * 0.95))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: contentSize),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                              backing: .buffered, defer: false)
+        let origin = NSRect(origin: .zero, size: contentSize)
+        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        let window: NSWindow
+        // A full-screen app can leave the display's camera housing uncovered.
+        var contentFrame = screen.cgFrame.insetBy(dx: 1, dy: 1)
+        contentFrame.origin.y += screen.safeAreaInsets.top
+        contentFrame.size.height -= screen.safeAreaInsets.top
+        if ScreenCapture.onScreenWindows().first(where: { $0.frame.intersects(contentFrame) })?.frame.contains(contentFrame) == true {
+            let panel = NSPanel(contentRect: origin, styleMask: style.union(.nonactivatingPanel), backing: .buffered, defer: false)
+            panel.level = .floating
+            panel.hidesOnDeactivate = false
+            panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
+            window = panel
+        } else {
+            window = NSWindow(contentRect: origin, styleMask: style, backing: .buffered, defer: false)
+        }
         window.minSize = NSSize(width: 900, height: 360)
         window.isReleasedWhenClosed = false
         window.setFrameOrigin(NSPoint(x: vf.midX - window.frame.width / 2, y: vf.midY - window.frame.height / 2))
